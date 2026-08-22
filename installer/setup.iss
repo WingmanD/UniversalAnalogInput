@@ -9,11 +9,13 @@
 ; Build command: iscc installer\setup.iss
 
 #define AppName "Universal Analog Input"
-#define AppVersion "1.0.2"
+#define AppVersion "1.0.3"
 #define AppPublisher "Henri DELEMAZURE"
 #define AppURL "https://github.com/Ritonton/UniversalAnalogInput"
 #define AppExeName "UniversalAnalogInput.exe"
 #define AppId "{B8F3E4D1-7A2C-4F9B-8E1D-3C5A6B9D2F7E}"
+#define WootingSDKCurrentProductCode "{100278F6-B2C0-4A97-80D9-CCF44D4A76BD}"
+#define WootingSDKLegacyProductCode "{4775AE15-6216-498C-8A0C-FFFFDEB36C35}"
 
 [Setup]
 ; Basic application info
@@ -172,7 +174,7 @@ Source: "..\deploy\.env"; DestDir: "{app}"; DestName: ".env"; Flags: ignoreversi
 
 ; Dependency installers (downloaded by prepare-installer.ps1)
 Source: "dependencies\ViGEmBus_*.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Components: deps\vigem; Check: not IsViGEmInstalled
-Source: "dependencies\wooting_analog_sdk-*.msi"; DestDir: "{tmp}"; Flags: deleteafterinstall; Components: deps\wooting; Check: not IsWootingSDKInstalled
+Source: "dependencies\wooting_analog_sdk_v*.msi"; DestDir: "{tmp}"; Flags: deleteafterinstall; Components: deps\wooting; Check: not IsWootingSDKCurrent
 
 [Icons]
 ; Start Menu shortcuts
@@ -188,7 +190,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 Filename: "{tmp}\{code:GetViGEmInstaller}"; Parameters: "/qn /norestart"; StatusMsg: "Installing ViGEm Bus Driver..."; Flags: waituntilterminated runhidden; Components: deps\vigem; Check: not IsViGEmInstalled
 
 ; Install Wooting Analog SDK (silent installation)
-Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\{code:GetWootingInstaller}"" /qn /norestart"; StatusMsg: "Installing Wooting Analog SDK..."; Flags: waituntilterminated runhidden; Components: deps\wooting; Check: not IsWootingSDKInstalled
+Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\{code:GetWootingInstaller}"" /qn /norestart"; StatusMsg: "Installing or upgrading Wooting Analog SDK..."; Flags: waituntilterminated runhidden; Components: deps\wooting; Check: not IsWootingSDKCurrent
 
 ; Launch application after installation
 Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
@@ -268,38 +270,53 @@ begin
   Log('ViGEm Bus Driver is not installed');
 end;
 
-// Check if Wooting Analog SDK is installed
+// Check for one of the MSI product codes used by the bundled Wooting SDK versions.
+function IsWootingSDKProductInstalled(ProductCode: string; var Version: string): Boolean;
+var
+  RegistryKey: string;
+begin
+  RegistryKey := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + ProductCode;
+  Result := RegQueryStringValue(HKEY_LOCAL_MACHINE, RegistryKey, 'DisplayVersion', Version);
+
+  if not Result then
+  begin
+    RegistryKey := 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\' + ProductCode;
+    Result := RegQueryStringValue(HKEY_LOCAL_MACHINE, RegistryKey, 'DisplayVersion', Version);
+  end;
+end;
+
+// The modifier-key fix requires the v0.9.1 SDK bundled with this installer.
+function IsWootingSDKCurrent: Boolean;
+var
+  Version: string;
+begin
+  Result := IsWootingSDKProductInstalled('{#WootingSDKCurrentProductCode}', Version);
+
+  if Result then
+    Log('Required Wooting Analog SDK is installed (version ' + Version + ')')
+  else
+    Log('Wooting Analog SDK v0.9.1 is not installed; installation or upgrade is required');
+end;
+
+// Check if any SDK version supported by this application is installed.
 function IsWootingSDKInstalled: Boolean;
 var
-  RegValue: string;
+  Version: string;
 begin
-  // Check if SDK updater executable exists (most reliable method)
-  Result := FileExists(ExpandConstant('{pf}\wooting-analog-sdk\wooting-analog-sdk-updater.exe'));
+  Result := IsWootingSDKProductInstalled('{#WootingSDKCurrentProductCode}', Version);
 
   if not Result then
-  begin
-    // Check registry for Wooting SDK installation
-    Result := RegQueryStringValue(HKEY_LOCAL_MACHINE,
-      'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{Wooting Analog SDK}',
-      'DisplayName', RegValue);
-  end;
+    Result := IsWootingSDKProductInstalled('{#WootingSDKLegacyProductCode}', Version);
 
+  // Retain file checks for manual SDK installations that have no MSI registration.
   if not Result then
   begin
-    // Try alternative registry location
-    Result := RegQueryStringValue(HKEY_LOCAL_MACHINE,
-      'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{Wooting Analog SDK}',
-      'DisplayName', RegValue);
-  end;
-
-  if not Result then
-  begin
-    // Check if SDK DLL exists in common locations
-    Result := FileExists(ExpandConstant('{pf}\Wooting\wooting-analog-sdk\wooting_analog_sdk.dll'));
+    Result := FileExists(ExpandConstant('{pf}\wooting-analog-sdk\wooting-analog-sdk-updater.exe')) or
+      FileExists(ExpandConstant('{pf}\wooting-analog-sdk\wooting_analog_sdk.dll'));
   end;
 
   if Result then
-    Log('Wooting Analog SDK is already installed')
+    Log('A Wooting Analog SDK installation was detected')
   else
     Log('Wooting Analog SDK is not installed');
 end;
@@ -363,8 +380,10 @@ begin
     else
       ViGEmStatus := 'NOT installed';
 
-    if IsWootingSDKInstalled then
-      WootingStatus := 'installed'
+    if IsWootingSDKCurrent then
+      WootingStatus := 'v0.9.1 installed'
+    else if IsWootingSDKInstalled then
+      WootingStatus := 'outdated (will be upgraded to v0.9.1)'
     else
       WootingStatus := 'NOT installed';
 
@@ -457,7 +476,7 @@ var
 begin
   if WootingInstallerFile = '' then
   begin
-    if not FindFirst(ExpandConstant('{tmp}\wooting_analog_sdk-*.msi'), FindRec) then
+    if not FindFirst(ExpandConstant('{tmp}\wooting_analog_sdk_v*.msi'), FindRec) then
     begin
       Log('Error: Wooting SDK installer not found');
       Result := '';
@@ -504,7 +523,7 @@ begin
 
   // Check which are actually needed
   ViGEmNeeded := ViGEmSelected and not IsViGEmInstalled;
-  WootingNeeded := WootingSelected and not IsWootingSDKInstalled;
+  WootingNeeded := WootingSelected and not IsWootingSDKCurrent;
 
   // Show warning if no dependencies selected but needed
   if not ViGEmSelected and not WootingSelected then
@@ -548,8 +567,10 @@ begin
 
     if WizardIsComponentSelected('deps\wooting') then
     begin
-      if IsWootingSDKInstalled then
-        Log('Wooting SDK: Already installed (will skip)')
+      if IsWootingSDKCurrent then
+        Log('Wooting SDK v0.9.1: Already installed (will skip)')
+      else if IsWootingSDKInstalled then
+        Log('Wooting SDK: Older version detected (will upgrade to v0.9.1)')
       else
         Log('Wooting SDK: Will be installed');
     end;
@@ -566,6 +587,7 @@ var
   WootingInstalled: Boolean;
   ViGEmUninstallString: string;
   WootingUninstallString: string;
+  WootingProductCode: string;
   RemoveUserData: Integer;
   RemoveDependencies: Integer;
   ErrorCode: Integer;
@@ -692,31 +714,48 @@ begin
         Log('=== Attempting to uninstall Wooting SDK ===');
         Log('Searching for Wooting SDK uninstall string in registry...');
 
+        WootingProductCode := '{#WootingSDKCurrentProductCode}';
         if RegQueryStringValue(HKEY_LOCAL_MACHINE,
-          'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{4775AE15-6216-498C-8A0C-FFFFDEB36C35}',
+          'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#WootingSDKCurrentProductCode}',
           'UninstallString', WootingUninstallString) then
         begin
           Log('Found Wooting SDK uninstall string in 64-bit registry: ' + WootingUninstallString);
         end
         else if RegQueryStringValue(HKEY_LOCAL_MACHINE,
-          'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{4775AE15-6216-498C-8A0C-FFFFDEB36C35}',
+          'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{#WootingSDKCurrentProductCode}',
           'UninstallString', WootingUninstallString) then
         begin
           Log('Found Wooting SDK uninstall string in 32-bit registry: ' + WootingUninstallString);
         end
         else
         begin
-          Log('ERROR: Could not find Wooting SDK uninstall string in registry!');
-          WootingUninstallString := '';
+          WootingProductCode := '{#WootingSDKLegacyProductCode}';
+          if RegQueryStringValue(HKEY_LOCAL_MACHINE,
+            'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#WootingSDKLegacyProductCode}',
+            'UninstallString', WootingUninstallString) then
+          begin
+            Log('Found legacy Wooting SDK uninstall string in 64-bit registry: ' + WootingUninstallString);
+          end
+          else if RegQueryStringValue(HKEY_LOCAL_MACHINE,
+            'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\{#WootingSDKLegacyProductCode}',
+            'UninstallString', WootingUninstallString) then
+          begin
+            Log('Found legacy Wooting SDK uninstall string in 32-bit registry: ' + WootingUninstallString);
+          end
+          else
+          begin
+            Log('ERROR: Could not find Wooting SDK uninstall string in registry!');
+            WootingUninstallString := '';
+          end;
         end;
 
         if WootingUninstallString <> '' then
         begin
-          // Wooting SDK uses MSI, use /X for uninstall (not /I which is install!)
+          // Use the product code corresponding to the registered SDK version.
           if Pos('MsiExec.exe', WootingUninstallString) > 0 then
           begin
-            Log('Executing Wooting SDK MSI uninstaller: msiexec.exe /X{4775AE15-6216-498C-8A0C-FFFFDEB36C35} /qn');
-            if Exec(ExpandConstant('{sys}\msiexec.exe'), '/X{4775AE15-6216-498C-8A0C-FFFFDEB36C35} /qn', '', SW_HIDE, ewWaitUntilTerminated, ErrorCode) then
+            Log('Executing Wooting SDK MSI uninstaller: msiexec.exe /X' + WootingProductCode + ' /qn');
+            if Exec(ExpandConstant('{sys}\msiexec.exe'), '/X' + WootingProductCode + ' /qn', '', SW_HIDE, ewWaitUntilTerminated, ErrorCode) then
             begin
               Log('Wooting SDK uninstaller executed, exit code: ' + IntToStr(ErrorCode));
               if ErrorCode = 0 then
@@ -804,8 +843,10 @@ begin
 
   if WizardIsComponentSelected('deps\wooting') then
   begin
-    if IsWootingSDKInstalled then
-      S := S + Space + 'Wooting Analog SDK: Already installed (will skip)' + NewLine
+    if IsWootingSDKCurrent then
+      S := S + Space + 'Wooting Analog SDK v0.9.1: Already installed (will skip)' + NewLine
+    else if IsWootingSDKInstalled then
+      S := S + Space + 'Wooting Analog SDK: Will be upgraded to v0.9.1' + NewLine
     else
       S := S + Space + 'Wooting Analog SDK: Will be installed' + NewLine;
   end

@@ -255,6 +255,17 @@ pub fn key_name_to_vk(key_name: &str) -> u16 {
     }
 }
 
+/// Normalize side-specific modifier VK codes to the generic codes stored by mappings.
+pub fn normalize_mapping_vk(vk_code: u16) -> u16 {
+    match vk_code {
+        vk::CONTROL | vk::LCONTROL | vk::RCONTROL => vk::CONTROL,
+        vk::SHIFT | vk::LSHIFT | vk::RSHIFT => vk::SHIFT,
+        vk::MENU | vk::LMENU | vk::RMENU => vk::MENU,
+        vk::LWIN | vk::RWIN => vk::LWIN,
+        _ => vk_code,
+    }
+}
+
 /// Convert a gamepad control enum to its display name.
 pub fn gamepad_control_to_name(control: &GamepadControl) -> &'static str {
     match control {
@@ -497,7 +508,7 @@ pub fn get_all_gamepad_control_names() -> Vec<&'static str> {
 mod tests {
     use super::{
         get_all_supported_key_names, hotkey_to_metadata_string, key_name_to_vk,
-        metadata_hotkey_to_struct, vk, vk_to_key_name,
+        metadata_hotkey_to_struct, normalize_mapping_vk, vk, vk_to_key_name,
     };
 
     #[test]
@@ -527,6 +538,22 @@ mod tests {
         }
         for vk_code in [vk::LMENU, vk::RMENU] {
             assert_eq!(vk_to_key_name(vk_code), "Alt");
+        }
+    }
+
+    #[test]
+    fn side_specific_modifiers_match_generic_mapping_codes() {
+        for vk_code in [vk::CONTROL, vk::LCONTROL, vk::RCONTROL] {
+            assert_eq!(normalize_mapping_vk(vk_code), vk::CONTROL);
+        }
+        for vk_code in [vk::SHIFT, vk::LSHIFT, vk::RSHIFT] {
+            assert_eq!(normalize_mapping_vk(vk_code), vk::SHIFT);
+        }
+        for vk_code in [vk::MENU, vk::LMENU, vk::RMENU] {
+            assert_eq!(normalize_mapping_vk(vk_code), vk::MENU);
+        }
+        for vk_code in [vk::LWIN, vk::RWIN] {
+            assert_eq!(normalize_mapping_vk(vk_code), vk::LWIN);
         }
     }
 

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.3] - 2026-08-22
+
+### Fixed
+
+- Modifier analog inputs now match the generic Ctrl, Shift, Alt, and Win mappings regardless of whether the SDK reports the left or right key code.
+- Modifier keys mapped to digital controller buttons use the same normalization.
+
+### Changed
+
+- Updated the bundled Wooting Analog SDK from `v0.8.0` to `v0.9.1`, which adds modifier keys to its VirtualKey conversion table while retaining ABI major 0 compatibility.
+
 ## [1.0.2] - 2026-08-22
 
 ### Fixed

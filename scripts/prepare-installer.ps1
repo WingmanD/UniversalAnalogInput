@@ -224,8 +224,8 @@ if (-not $SkipDependencies) {
     Write-Host ""
     Write-Info "Downloading Wooting Analog SDK..."
 
-    # UAI is built against SDK 0.8.0. Keep the bundled runtime on the same ABI-compatible release.
-    $wootingInfo = Get-LatestGitHubRelease -Repository "WootingKb/wooting-analog-sdk" -AssetPattern "*.msi" -Tag "v0.8.0"
+    # SDK 0.9.1 adds Ctrl/Shift/Alt/Meta to the VirtualKey map while retaining ABI major 0.
+    $wootingInfo = Get-LatestGitHubRelease -Repository "WootingKb/wooting-analog-sdk" -AssetPattern "*.msi" -Tag "v0.9.1"
 
     if ($wootingInfo) {
         $wootingPath = Join-Path $depsDir $wootingInfo.Name
@@ -291,7 +291,7 @@ else {
 # Check for dependencies
 $depsDir = Join-Path $projectRoot "installer\dependencies"
 $vigemExists = (Get-ChildItem -Path $depsDir -Filter "ViGEmBus*.exe" -ErrorAction SilentlyContinue).Count -gt 0
-$wootingExists = (Get-ChildItem -Path $depsDir -Filter "wooting_analog_sdk*.msi" -ErrorAction SilentlyContinue).Count -gt 0
+$wootingExists = (Get-ChildItem -Path $depsDir -Filter "wooting_analog_sdk_v*.msi" -ErrorAction SilentlyContinue).Count -gt 0
 
 if (-not $vigemExists) {
     $errors += "ViGEm installer not found in: $depsDir"

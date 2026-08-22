@@ -1,3 +1,4 @@
+use crate::conversions::normalize_mapping_vk;
 use crate::profile::profiles::GamepadControl;
 use arc_swap::ArcSwap;
 use log::error;
@@ -271,8 +272,9 @@ impl MappingEngine {
 
                     // Only analog inputs are processed here; digital buttons are handled by the event manager.
                     for input in &input_buffer {
-                        if let Some(compiled_mapping) =
-                            profile.mappings.get(&(input.key_code as u16))
+                        if let Some(compiled_mapping) = profile
+                            .mappings
+                            .get(&normalize_mapping_vk(input.key_code as u16))
                         {
                             // Skip digital button mappings in this loop.
                             let is_analog_control = matches!(

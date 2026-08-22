@@ -12,7 +12,7 @@ use winapi::um::winuser::{
     WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-use crate::conversions::{vk, vk_to_key_name};
+use crate::conversions::{normalize_mapping_vk, vk, vk_to_key_name};
 use crate::profile::profiles::HotKey;
 use log::{error, info};
 #[cfg(debug_assertions)]
@@ -550,7 +550,9 @@ impl EventInputManager {
     ) {
         let callback_option = {
             let callback_map = callbacks.lock().unwrap();
-            callback_map.get(&key_input.vk_code).cloned() // Clone Arc for execution outside lock.
+            callback_map
+                .get(&normalize_mapping_vk(key_input.vk_code))
+                .cloned() // Clone Arc for execution outside lock.
         };
 
         // Execute callback if this key is mapped to a digital button.

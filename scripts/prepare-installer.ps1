@@ -69,13 +69,19 @@ function Get-FileFromUrl {
 function Get-LatestGitHubRelease {
     param(
         [string]$Repository,
-        [string]$AssetPattern
+        [string]$AssetPattern,
+        [string]$Tag
     )
 
     try {
         Write-Info "Fetching latest release info for $Repository..."
 
-        $apiUrl = "https://api.github.com/repos/$Repository/releases/latest"
+        $apiUrl = if ($Tag) {
+            "https://api.github.com/repos/$Repository/releases/tags/$Tag"
+        }
+        else {
+            "https://api.github.com/repos/$Repository/releases/latest"
+        }
         $headers = @{
             "User-Agent" = "UniversalAnalogInput-Installer"
         }
@@ -218,7 +224,8 @@ if (-not $SkipDependencies) {
     Write-Host ""
     Write-Info "Downloading Wooting Analog SDK..."
 
-    $wootingInfo = Get-LatestGitHubRelease -Repository "WootingKb/wooting-analog-sdk" -AssetPattern "*.msi"
+    # UAI is built against SDK 0.8.0. Keep the bundled runtime on the same ABI-compatible release.
+    $wootingInfo = Get-LatestGitHubRelease -Repository "WootingKb/wooting-analog-sdk" -AssetPattern "*.msi" -Tag "v0.8.0"
 
     if ($wootingInfo) {
         $wootingPath = Join-Path $depsDir $wootingInfo.Name

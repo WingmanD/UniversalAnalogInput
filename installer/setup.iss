@@ -9,7 +9,7 @@
 ; Build command: iscc installer\setup.iss
 
 #define AppName "Universal Analog Input"
-#define AppVersion "1.0.1"
+#define AppVersion "1.0.2"
 #define AppPublisher "Henri DELEMAZURE"
 #define AppURL "https://github.com/Ritonton/UniversalAnalogInput"
 #define AppExeName "UniversalAnalogInput.exe"

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.0.2] - 2026-08-22
+
+### Fixed
+
+- Ctrl, Shift, and Alt now appear by name in the supported-key dropdown instead of as three `Unknown` entries.
+
+### Build
+
+- Pinned the bundled Wooting Analog SDK and its Rust wrapper to the release-compatible `v0.8.0` tag for reproducible builds.
+
 ## [1.0.1] - 2026-01-14
 
 ### Added

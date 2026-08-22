@@ -159,9 +159,9 @@ pub fn vk_to_key_name(vk_code: u16) -> &'static str {
         vk::LEFT => "Left",
         vk::RIGHT => "Right",
 
-        vk::LSHIFT | vk::RSHIFT => "Shift",
-        vk::LCONTROL | vk::RCONTROL => "Ctrl",
-        vk::LMENU | vk::RMENU => "Alt",
+        vk::SHIFT | vk::LSHIFT | vk::RSHIFT => "Shift",
+        vk::CONTROL | vk::LCONTROL | vk::RCONTROL => "Ctrl",
+        vk::MENU | vk::LMENU | vk::RMENU => "Alt",
         vk::LWIN | vk::RWIN => "Win",
 
         vk::LBUTTON => "Left Mouse",
@@ -495,7 +495,40 @@ pub fn get_all_gamepad_control_names() -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{hotkey_to_metadata_string, metadata_hotkey_to_struct};
+    use super::{
+        get_all_supported_key_names, hotkey_to_metadata_string, key_name_to_vk,
+        metadata_hotkey_to_struct, vk, vk_to_key_name,
+    };
+
+    #[test]
+    fn supported_modifier_keys_have_display_names() {
+        let supported_keys = get_all_supported_key_names();
+
+        for (name, vk_code) in [
+            ("Ctrl", vk::CONTROL),
+            ("Shift", vk::SHIFT),
+            ("Alt", vk::MENU),
+        ] {
+            assert_eq!(vk_to_key_name(vk_code), name);
+            assert_eq!(key_name_to_vk(name), vk_code);
+            assert!(supported_keys.contains(&name));
+        }
+
+        assert!(!supported_keys.contains(&"Unknown"));
+    }
+
+    #[test]
+    fn left_and_right_modifier_keys_share_display_names() {
+        for vk_code in [vk::LCONTROL, vk::RCONTROL] {
+            assert_eq!(vk_to_key_name(vk_code), "Ctrl");
+        }
+        for vk_code in [vk::LSHIFT, vk::RSHIFT] {
+            assert_eq!(vk_to_key_name(vk_code), "Shift");
+        }
+        for vk_code in [vk::LMENU, vk::RMENU] {
+            assert_eq!(vk_to_key_name(vk_code), "Alt");
+        }
+    }
 
     #[test]
     fn parse_simple_hotkey() {

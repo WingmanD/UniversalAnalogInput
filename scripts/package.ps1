@@ -91,7 +91,7 @@ Universal Analog Input - Analog Keyboard to Gamepad Mapper
 INSTALLATION:
 1. Extract all files to a folder of your choice
 2. Run UniversalAnalogInput.exe (the tray application will start)
-3. The UI will launch automatically on first run
+3. Mapping starts automatically; click the tray icon to open the UI
 
 USAGE:
 - The tray icon in the system tray indicates the app is running

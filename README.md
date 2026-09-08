@@ -154,8 +154,8 @@ cd universal-analog-input
 
 2. **Launch Universal Analog Input**
    - Run `UniversalAnalogInput.exe`
-   - The system tray icon will appear
-   - The configuration interface opens automatically on first run
+   - The application starts in the system tray and mapping begins automatically
+   - Click the tray icon to open the configuration interface
    - Verify your keyboard is detected in the app
 
 3. **Create Your First Profile**

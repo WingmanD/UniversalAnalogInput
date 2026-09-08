@@ -92,8 +92,8 @@ Output: `UniversalAnalogInput-v1.0.0.zip`
    - Wooting Analog SDK: https://github.com/WootingKb/wooting-analog-sdk
 2. Extract ZIP to desired location (e.g., `C:\Program Files\UniversalAnalogInput\`)
 3. Run `UniversalAnalogInput.exe`
-4. System tray icon appears
-5. Configuration UI launches automatically on first run
+4. The application starts in the system tray and mapping begins automatically
+5. Click the tray icon to open the configuration UI
 
 **Requirements:**
 - Windows 10 version 1903 (build 19041) or higher

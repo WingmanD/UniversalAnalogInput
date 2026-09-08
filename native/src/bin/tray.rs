@@ -174,10 +174,12 @@ fn main() {
         }
     );
 
-    // Auto-launch UI when tray starts
-    // UI will launch IMMEDIATELY (< 5ms) thanks to cached path + detached spawn
-    info!("[TRAY] Auto-launching UI...");
-    request_ui_launch();
+    // Start mapping in the background without requiring the configuration UI.
+    info!("[TRAY] Auto-starting mapping...");
+    match universal_analog_input::api::mappings::start_mapping() {
+        Ok(()) => info!("[TRAY] Mapping auto-started successfully"),
+        Err(e) => error!("[TRAY] Failed to auto-start mapping: {}", e),
+    }
 
     info!("[TRAY] Starting tray UI...");
 
@@ -241,7 +243,7 @@ pub fn get_keyboard_status() -> bool {
     KEYBOARD_CONNECTED.load(Ordering::Acquire) != 0
 }
 
-/// Request UI launch (called from tray menu or auto-launch at startup)
+/// Request UI launch (called from the tray menu or an external launch request)
 pub fn request_ui_launch() {
     info!("[TRAY] UI launch requested");
 

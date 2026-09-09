@@ -99,7 +99,7 @@ pub fn initialize_internal() -> Result<(), Box<dyn std::error::Error>> {
 
     // Initialize Profile Manager
     let step_start = Instant::now();
-    let mut profile_manager =
+    let profile_manager =
         ProfileManager::new().map_err(|e| format!("Profile Manager error: {}", e))?;
     debug!(
         "[INIT] Profile Manager initialized in {:?}",
@@ -218,25 +218,6 @@ pub fn initialize_internal() -> Result<(), Box<dyn std::error::Error>> {
         step_start.elapsed(),
         registered_hotkeys
     );
-
-    if let Some(default_profile) = profile_manager.get_profile("Default Game") {
-        if let Some(movement_sub) = default_profile
-            .sub_profiles
-            .iter()
-            .find(|sp| sp.name == "Movement")
-        {
-            let profile_id = default_profile.id.clone();
-            let sub_id = movement_sub.id.clone();
-
-            if let Err(e) = profile_manager.switch_profile(&profile_id, &sub_id) {
-                warn!("[PROFILE] Could not activate default profile: {}", e);
-            } else {
-                debug!(
-                    "[INIT] Default profile 'Default Game::Movement' activated via lazy loading"
-                );
-            }
-        }
-    }
 
     {
         let mut profile_guard = PROFILE_MANAGER.lock().unwrap();

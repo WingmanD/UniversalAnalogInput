@@ -84,7 +84,10 @@ pub struct ProfileManager {
 
 impl ProfileManager {
     pub fn new() -> Result<Self, ProfileError> {
-        let config_dir = get_config_directory()?;
+        Self::from_config_dir(get_config_directory()?)
+    }
+
+    fn from_config_dir(config_dir: PathBuf) -> Result<Self, ProfileError> {
         fs::create_dir_all(&config_dir)?;
 
         let mut manager = Self {
@@ -96,7 +99,7 @@ impl ProfileManager {
             current_sub_profile_id: None,
         };
 
-        // Load metadata only for faster startup.
+        // Read metadata for all profiles, then load only the startup profile.
         manager.load_metadata()?;
 
         // Create default profile if none exist
@@ -104,7 +107,37 @@ impl ProfileManager {
             manager.create_default_profile()?;
         }
 
+        manager.activate_startup_profile()?;
+
         Ok(manager)
+    }
+
+    /// Activate the first profile/sub-profile in creation order, as the UI does on a fresh start.
+    fn activate_startup_profile(&mut self) -> Result<(), ProfileError> {
+        let profile = self
+            .profile_metadata
+            .values()
+            .min_by_key(|profile| (profile.created_at, profile.id))
+            .ok_or(ProfileError::NoProfileLoaded)?;
+        let sub_profile = self
+            .sub_profile_metadata
+            .values()
+            .filter(|sub| sub.parent_profile_id == profile.id)
+            .min_by_key(|sub| (sub.created_at, sub.id))
+            .ok_or_else(|| ProfileError::EmptyProfile(profile.name.clone()))?;
+        let profile_id = profile.id;
+        let sub_profile_id = sub_profile.id;
+        let profile_name = profile.name.clone();
+        let sub_profile_name = sub_profile.name.clone();
+
+        let compiled = self.switch_profile(&profile_id, &sub_profile_id)?;
+        info!(
+            "[INIT] Startup profile '{}::{}' activated with {} mappings",
+            profile_name,
+            sub_profile_name,
+            compiled.mappings.len()
+        );
+        Ok(())
     }
 
     /// Load only metadata from all profile files to keep startup quick.
@@ -1396,5 +1429,118 @@ fn ensure_profile_ids(profile: &mut GameProfile) {
         if sub.id.is_nil() {
             sub.id = Uuid::new_v4();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestConfig(PathBuf);
+
+    impl TestConfig {
+        fn new() -> Self {
+            Self(std::env::temp_dir().join(format!("uai-startup-test-{}", Uuid::new_v4())))
+        }
+
+        fn write_profile(&self, profile: &GameProfile) {
+            let directory = self.0.join("profiles");
+            fs::create_dir_all(&directory).unwrap();
+            fs::write(
+                directory.join(format!("{}.json", profile.id)),
+                serde_json::to_string_pretty(profile).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+
+    impl Drop for TestConfig {
+        fn drop(&mut self) {
+            if let (Ok(path), Ok(temp)) = (self.0.canonicalize(), std::env::temp_dir().canonicalize())
+            {
+                assert_eq!(path.parent(), Some(temp.as_path()));
+                assert!(path
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("uai-startup-test-"));
+                let _ = fs::remove_dir_all(path);
+            }
+        }
+    }
+
+    fn saved_profile(name: &str, created_at: u64) -> GameProfile {
+        let mut profile = GameProfile::new(name.to_string());
+        profile.created_at = created_at;
+        let mut sub = SubProfile::default();
+        sub.name = "Custom controls".to_string();
+        sub.created_at = created_at;
+        sub.mappings = vec![KeyMapping {
+            key_name: "W".to_string(),
+            gamepad_control: GamepadControl::LeftStickUp,
+            response_curve: ResponseCurve::Linear,
+            dead_zone_inner: 0.05,
+            dead_zone_outer: 0.95,
+            curve_params: CurveParams::default(),
+            created_at,
+            modified_at: created_at,
+        }];
+        profile.sub_profiles = vec![sub];
+        profile
+    }
+
+    #[test]
+    fn fresh_install_has_active_default_mappings_without_ui() {
+        let config = TestConfig::new();
+        let manager = ProfileManager::from_config_dir(config.0.clone()).unwrap();
+
+        assert!(manager.get_profile("Default Game").is_some());
+        assert!(manager.get_current_sub_profile_id().is_some());
+        let compiled = manager.get_current_compiled_profile().unwrap();
+        assert_eq!(compiled.mappings.len(), 4);
+        assert!(compiled.mappings.contains_key(&0x57)); // W
+    }
+
+    #[test]
+    fn existing_renamed_profile_loads_saved_mappings_without_ui() {
+        let config = TestConfig::new();
+        let profile = saved_profile("My game", 10);
+        config.write_profile(&profile);
+
+        let manager = ProfileManager::from_config_dir(config.0.clone()).unwrap();
+
+        assert_eq!(manager.get_current_profile_id(), Some(profile.id));
+        assert_eq!(
+            manager.get_current_sub_profile_id(),
+            Some(profile.sub_profiles[0].id)
+        );
+        assert_eq!(manager.get_current_mapping_count(), 1);
+        let compiled = manager.get_current_compiled_profile().unwrap();
+        assert!(compiled.mappings.contains_key(&0x57));
+        assert_eq!(manager.get_profile_metadata_count(), 1);
+    }
+
+    #[test]
+    fn startup_uses_creation_order_for_profiles_and_sub_profiles() {
+        let config = TestConfig::new();
+        let mut first = saved_profile("Older game", 10);
+        let selected_sub_id = first.sub_profiles[0].id;
+        let mut newer_sub = SubProfile::default();
+        newer_sub.name = "Newer controls".to_string();
+        newer_sub.created_at = 20;
+        first.sub_profiles.insert(0, newer_sub);
+        // Write the newer profile first; neither directory nor hash iteration order should decide.
+        config.write_profile(&saved_profile("Newer game", 20));
+        config.write_profile(&first);
+
+        let manager = ProfileManager::from_config_dir(config.0.clone()).unwrap();
+
+        assert_eq!(manager.get_current_profile_id(), Some(first.id));
+        assert_eq!(manager.get_current_sub_profile_id(), Some(selected_sub_id));
+        assert_eq!(manager.get_current_mapping_count(), 1);
+        assert_eq!(
+            manager.get_current_compiled_profile().unwrap().mappings.len(),
+            1
+        );
     }
 }
